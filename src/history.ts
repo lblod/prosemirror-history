@@ -218,6 +218,8 @@ function cutOffEvents(items: RopeSequence<Item>, n: number) {
 }
 
 class Item {
+  readonly id: string
+
   constructor(
     // The (forward) step map for this item.
     readonly map: StepMap,
@@ -229,8 +231,10 @@ class Item {
     readonly selection?: SelectionBookmark,
     // If this item is the inverse of a previous mapping on the stack,
     // this points at the inverse's offset
-    readonly mirrorOffset?: number
-  ) {}
+    readonly mirrorOffset?: number,
+  ) {
+    this.id = `${Date.now()}`
+  }
 
   merge(other: Item) {
     if (this.step && other.step && !other.selection) {
@@ -462,4 +466,20 @@ export function redoDepth(state: EditorState) {
 /// plugin.
 export function isHistoryTransaction(tr: Transaction) {
   return tr.getMeta(historyKey) != null
+}
+
+/// Returns the unique ID of the current history for a given editor state.
+/// This can for example be used to compare against a saved state, to
+/// determine if there are changes since then.
+export function getHistoryStateId(state: EditorState): string | undefined {
+  let hist: HistoryState | undefined = historyKey.getState(state)
+  if (!hist || hist.done.eventCount === 0) return
+  let items = hist.done.items
+  return items.get(items.length - 1)?.id
+}
+
+/// Whether the unique IDs of the history for the given editor state matches
+/// the passed ID.
+export function matchesTaggedHistory(state: EditorState, id: string) {
+  return getHistoryStateId(state) === id
 }
