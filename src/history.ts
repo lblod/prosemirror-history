@@ -40,7 +40,7 @@ class Branch {
       remap = this.remapping(end, this.items.length)
       mapFrom = remap.maps.length
     }
-    let transform = state.tr
+    let transform = state.tr, poppedId: string | undefined
     let selection: SelectionBookmark | undefined, remaining: Branch | undefined
     let addAfter: Item[] = [], addBefore: Item[] = []
 
@@ -72,22 +72,23 @@ class Branch {
       if (item.selection) {
         selection = remap ? item.selection.map(remap.slice(mapFrom)) : item.selection
         remaining = new Branch(this.items.slice(0, end).append(addBefore.reverse().concat(addAfter)), this.eventCount - 1)
+        poppedId = item.id
         return false
       }
     }, this.items.length, 0)
 
-    return {remaining: remaining!, transform, selection: selection!}
+    return {remaining: remaining!, transform, selection: selection!, itemId: poppedId}
   }
 
   // Create a new branch with the given transform added.
   addTransform(transform: Transform, selection: SelectionBookmark | undefined,
-               histOptions: Required<HistoryOptions>, preserveItems: boolean) {
+               histOptions: Required<HistoryOptions>, preserveItems: boolean, itemId?: string) {
     let newItems = [], eventCount = this.eventCount
     let oldItems = this.items, lastItem = !preserveItems && oldItems.length ? oldItems.get(oldItems.length - 1) : null
 
     for (let i = 0; i < transform.steps.length; i++) {
       let step = transform.steps[i].invert(transform.docs[i])
-      let item = new Item(transform.mapping.maps[i], step, selection), merged
+      let item = new Item(transform.mapping.maps[i], step, selection, undefined, itemId), merged
       if (merged = lastItem && lastItem.merge(item)) {
         item = merged
         if (i) newItems.pop()
@@ -232,8 +233,9 @@ class Item {
     // If this item is the inverse of a previous mapping on the stack,
     // this points at the inverse's offset
     readonly mirrorOffset?: number,
+    id?: string,
   ) {
-    this.id = `${Date.now()}`
+    this.id = id ?? `${Date.now()}`
   }
 
   merge(other: Item) {
@@ -340,7 +342,7 @@ function histTransaction(history: HistoryState, state: EditorState, redo: boolea
 
   let selection = pop.selection!.resolve(pop.transform.doc)
   let added = (redo ? history.done : history.undone).addTransform(pop.transform, state.selection.getBookmark(),
-                                                                  histOptions, preserveItems)
+                                                                  histOptions, preserveItems, pop.itemId)
 
   let newHist = new HistoryState(redo ? added : pop.remaining, redo ? pop.remaining : added, null, 0, -1)
   return pop.transform.setSelection(selection).setMeta(historyKey, {redo, historyState: newHist})
